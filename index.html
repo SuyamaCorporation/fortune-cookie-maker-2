@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>フォーチュンクッキー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .bg-gold { background: linear-gradient(160deg, #78350f 0%, #b45309 35%, #fbbf24 70%, #fde68a 100%); }
+  .cookie-wrap { position: relative; width: 260px; height: 220px; cursor: pointer; user-select: none; }
+  .cookie-half {
+    position: absolute; top: 0; left: 50%; width: 130px; height: 220px;
+    transition: transform .9s cubic-bezier(.34,1.56,.64,1);
+  }
+  .cookie-half.left { transform: translateX(-100%); }
+  .cookie-half.right { transform: translateX(0); }
+  .cracked .cookie-half.left { transform: translateX(-180%) rotate(-12deg); }
+  .cracked .cookie-half.right { transform: translateX(80%) rotate(12deg); }
+  .paper {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0);
+    width: 220px; padding: 16px; background: #fffbeb; color: #78350f; border-radius: 6px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.35); text-align: center;
+    transition: transform .8s .5s cubic-bezier(.34,1.56,.64,1);
+    border: 1px dashed #b45309;
+  }
+  .cracked .paper { transform: translate(-50%, -50%) scale(1); }
+  .cookie-shape {
+    width: 100%; height: 100%; background: radial-gradient(ellipse at 50% 30%, #fcd34d 0%, #d97706 60%, #92400e 100%);
+    box-shadow: inset -8px -12px 30px rgba(0,0,0,0.35), inset 6px 6px 20px rgba(255,255,255,0.3);
+  }
+  .left .cookie-shape { border-radius: 100% 0 0 100% / 50% 0 0 50%; }
+  .right .cookie-shape { border-radius: 0 100% 100% 0 / 0 50% 50% 0; }
+  .hint { animation: float 2.5s ease-in-out infinite; }
+  @keyframes float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-8px) } }
+  .glow-card { box-shadow: 0 0 30px rgba(252,211,77,0.45); }
+</style>
+</head>
+<body class="bg-gold min-h-screen text-amber-50">
+<div class="max-w-2xl mx-auto p-6">
+  <header class="text-center mb-6">
+    <h1 class="text-4xl font-extrabold tracking-wide drop-shadow-[0_2px_8px_rgba(120,53,15,0.6)]">フォーチュンクッキー</h1>
+    <p class="text-amber-100 text-sm mt-2">クッキーをタップすると、運勢メッセージが現れます</p>
+  </header>
+
+  <section class="bg-amber-900/40 backdrop-blur rounded-2xl p-6 border border-amber-300/30 shadow-2xl flex flex-col items-center">
+    <div id="cookie" class="cookie-wrap hint" role="button" tabindex="0" aria-label="クッキーを割って運勢を見る">
+      <div class="cookie-half left"><div class="cookie-shape"></div></div>
+      <div class="cookie-half right"><div class="cookie-shape"></div></div>
+      <div id="paper" class="paper" aria-live="polite">
+        <div id="fortuneText" class="font-bold text-base mb-3">—</div>
+        <div class="flex justify-between text-xs">
+          <div>ラッキー<br/><span id="luckyNum" class="text-xl font-extrabold text-amber-700">--</span></div>
+          <div>ラッキー色<br/>
+            <div class="flex items-center gap-2 justify-center mt-1">
+              <span id="luckyColorDot" class="inline-block w-5 h-5 rounded-full border border-amber-700"></span>
+              <span id="luckyColorName" class="font-semibold"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p id="tapHint" class="text-amber-100 text-sm mt-6">↑ クッキーをタップ または Enter キー</p>
+    <button id="resetBtn" aria-label="もう一度クッキーを割る"
+      class="mt-3 px-5 py-2 bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold rounded-lg shadow-lg hidden">
+      もう一度割る
+    </button>
+  </section>
+
+  <section class="mt-8">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-lg font-semibold text-amber-100">履歴</h2>
+      <button id="clearBtn" aria-label="履歴を消去"
+        class="text-xs px-3 py-1 bg-amber-900/60 hover:bg-amber-900 rounded border border-amber-300/40">クリア</button>
+    </div>
+    <ul id="historyList" aria-live="polite" class="space-y-2 max-h-72 overflow-y-auto pr-1"></ul>
+    <p id="emptyMsg" class="text-amber-200/80 text-sm italic">まだ運勢はありません。</p>
+  </section>
+
+  <footer class="text-center text-amber-200/70 text-xs mt-10">
+    Fortune Cookie Maker v1.0 — localStorage: fortune-cookie-maker:history
+  </footer>
+</div>
+
+<script>
+const FORTUNES = [
+  "新しい挑戦が運を呼ぶ", "準備が機会を呼ぶ", "小さな親切が大きな縁になる",
+  "今日の決断が来週の自信になる", "笑顔は最強の戦略", "知らない道を一度歩いてみよ",
+  "古い習慣が新しい扉を閉じている", "感謝を口に出すと味方が増える",
+  "急ぐより整えるほうが速い", "迷ったら明るい方を選べ", "意外な人があなたを助けに来る",
+  "静かな時間にこそ答えがある", "やり過ぎより手前で止めよ", "整理整頓は運の貯金箱",
+  "知らない言葉を一つ覚えよ", "学びの種が芽を出す週", "小さな失敗は最良の地図",
+  "今日の3分が明日の3時間を救う", "言わなかったことが未来を変える",
+  "本を一冊読み始めるべき日", "右ではなく左を選ぶと吉",
+  "金銭の使い方より置き方を見直せ", "返信を一通早く返すと運が動く",
+  "誰かに任せる勇気が試される", "深呼吸が最高の戦術",
+  "今日の8時間睡眠で来週が変わる", "捨てる勇気が出会いを呼ぶ",
+  "計画より行動が三歩速い", "贈り物より先に手紙を",
+  "あなたの直感は珍しく正しい"
+];
+const COLORS = [
+  { n: "赤",    h: "#dc2626" }, { n: "橙", h: "#f97316" }, { n: "黄", h: "#facc15" },
+  { n: "緑",    h: "#22c55e" }, { n: "青", h: "#3b82f6" }, { n: "藍", h: "#1e3a8a" },
+  { n: "紫",    h: "#a855f7" }, { n: "桃", h: "#ec4899" }, { n: "白", h: "#f8fafc" },
+  { n: "金",    h: "#eab308" }, { n: "銀", h: "#94a3b8" }, { n: "茶", h: "#92400e" }
+];
+const KEY = "fortune-cookie-maker:history";
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const $ = id => document.getElementById(id);
+
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(KEY) || "[]"); } catch(e) { return []; }
+}
+function saveHistory(arr) {
+  localStorage.setItem(KEY, JSON.stringify(arr.slice(0, 30)));
+}
+function renderHistory() {
+  const arr = loadHistory();
+  const list = $("historyList");
+  list.innerHTML = "";
+  $("emptyMsg").style.display = arr.length ? "none" : "block";
+  arr.forEach(item => {
+    const li = document.createElement("li");
+    li.className = "bg-amber-50/95 text-amber-950 rounded-lg p-3 border-l-4 border-amber-500 text-sm";
+    li.innerHTML = `<div class="text-amber-700 text-xs">${escapeHtml(item.ts)}</div>
+      <div class="font-semibold mt-1">${escapeHtml(item.t)}</div>
+      <div class="flex gap-3 items-center text-xs mt-2">
+        <span>ラッキー数: <b>${escapeHtml(String(item.num))}</b></span>
+        <span class="inline-flex items-center gap-1">
+          色: <span class="inline-block w-3 h-3 rounded-full" style="background:${escapeHtml(item.colorHex)}"></span>
+          <b>${escapeHtml(item.colorName)}</b>
+        </span>
+      </div>`;
+    list.appendChild(li);
+  });
+}
+
+let isCracked = false;
+function crack() {
+  if (isCracked) return;
+  isCracked = true;
+  $("cookie").classList.remove("hint");
+  $("cookie").classList.add("cracked");
+  $("tapHint").classList.add("hidden");
+  $("resetBtn").classList.remove("hidden");
+  $("resetBtn").classList.add("inline-block");
+
+  const t = FORTUNES[Math.floor(Math.random()*FORTUNES.length)];
+  const num = Math.floor(Math.random()*99) + 1;
+  const c = COLORS[Math.floor(Math.random()*COLORS.length)];
+  $("fortuneText").textContent = t;
+  $("luckyNum").textContent = num;
+  $("luckyColorDot").style.background = c.h;
+  $("luckyColorName").textContent = c.n;
+
+  const arr = loadHistory();
+  arr.unshift({
+    t, num, colorName: c.n, colorHex: c.h,
+    ts: new Date().toLocaleString("ja-JP")
+  });
+  saveHistory(arr);
+  renderHistory();
+}
+function reset() {
+  isCracked = false;
+  $("cookie").classList.remove("cracked");
+  $("cookie").classList.add("hint");
+  $("tapHint").classList.remove("hidden");
+  $("resetBtn").classList.add("hidden");
+  $("fortuneText").textContent = "—";
+  $("luckyNum").textContent = "--";
+  $("luckyColorDot").style.background = "transparent";
+  $("luckyColorName").textContent = "";
+}
+
+$("cookie").addEventListener("click", crack);
+$("cookie").addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); isCracked ? reset() : crack(); }
+});
+$("resetBtn").addEventListener("click", reset);
+$("clearBtn").addEventListener("click", () => {
+  if (confirm("履歴を消去しますか？")) {
+    localStorage.removeItem(KEY);
+    renderHistory();
+  }
+});
+
+renderHistory();
+</script>
+</body>
+</html>
